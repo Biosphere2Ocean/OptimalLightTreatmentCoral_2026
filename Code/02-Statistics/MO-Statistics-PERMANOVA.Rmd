@@ -11,7 +11,7 @@ editor_options:
 ---
 
 Input: 
-  `CoralColorWeightData_Rates.csv`: made as output in `MO-Wrangling-PERMANOVA.Rmd`, coral weight, surface area, and pigmentation (color) data as weekly rate of change per trial; one data point per coral per trial indicating the total change in response variable per trial
+  `CoralColorWeightData_Rates.csv`: made as output in `MO-Wrangling-PERMANOVA.Rmd`, coral weight, surface area, and pigmentation (color) data as weekly rate of change per trial; one data point per coral per trial indicating the total change in response variable per trial; negative values in rgb_weekly indicate an increase in pigmentation (coral fragment became darker over time)
   
 Output: 
   `MOStats_PERMANOVA_SingleIndependent.xlsx`: results of running a single PERMANOVA with no interactions between the independent variables. 
@@ -43,10 +43,7 @@ options(dplyr.summarise.inform = FALSE)
 df_rates <- read_csv("InputData/Clean/CoralData/CoralColorWeightData_Rates.csv") %>%
   # get rid of trial PBR 4 due to light timer malfunction keeping lights on continuously for 10 days
   filter(Trial != "PBR 4") %>%
-  filter(Trial != "PBR 4 Control") %>%
-  # add Colony 
-  mutate(colony_id = str_sub(frag_id, start = 6, end = -3), .after = frag_id)
-  
+  filter(Trial != "PBR 4 Control") 
 
 ```
 
@@ -185,8 +182,14 @@ Make a dataframe holding just the dependent variables.
 # from <https://f-santos.gitlab.io/2020-05-07-npmanova.html>
 y <- df_rates[, c("weight_g_weekly", "surface_area_cm3_weekly", "rgb_weekly")]
 
-df_rates_test <- df_rates %>%
+# add Colony, Person, Season, and Times Used (if colony was used once or twice) as independent variables to df_rates
+df_rates <- df_rates %>%
+  # colony number
+  mutate(colony_id = str_sub(frag_id, start = 6, end = -3), .after = frag_id) %>%
+  mutate(colony_id = factor(colony_id, levels = c("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"))) %>%
+  # person who was in charge of trials (connor or savanna)
   mutate(person = ifelse(Trial == "PBR 1" | Trial == "PBR 2" | Trial == "PBC 1" | Trial == "PBR 1 Control" | Trial == "PBR 2 Control" | Trial == "PBC 1 Control", "Connor", "Savanna"), .after = colony_id) %>% 
+  # season (summer = PBR 1, PBC 1, PBR 2; fall = PBR 3, PBC 2; winter = PBC 3)
   mutate(season = case_when(
     Trial == "PBR 1" ~ "Summer", 
     Trial == "PBR 1 Control" ~ "Summer", 
@@ -201,11 +204,11 @@ df_rates_test <- df_rates %>%
     Trial == "PBC 3" ~ "Winter", 
     Trial == "PBC 3 Control" ~ "Winter"
   ), .after = person) %>%
-  mutate(times_used = ifelse(colony_id %in% c(1, 2, 3, 4, 5, 6), "repeated", "single"), .after = season)
+  # times used indicates if a fragment was used once or twice in trials; colonies 1-6 were used twice
+  mutate(times_used = ifelse(colony_id %in% c(1, 2, 3, 4, 5, 6), "repeated", "single"), .after = season) 
 
-y_test <- df_rates_test[, c("weight_g_weekly", "surface_area_cm3_weekly", "rgb_weekly")]
-  
-
+#%>%
+ # filter(colony_id != 12)
 ```
 
 ### Test Terms Independently 
@@ -231,16 +234,16 @@ adonis2(y ~ df_rates$colony_id,
                             method = "euclidean")
 
 # person --> not significant 
-adonis2(y_test ~ df_rates_test$person, 
+adonis2(y ~ df_rates$person, 
                             method = "euclidean")
 
 
 # season --> significant 
-adonis2(y_test ~ df_rates_test$season, 
+adonis2(y ~ df_rates$season, 
                             method = "euclidean")
 
 # times used --> significant 
-adonis2(y_test ~ df_rates_test$times_used, 
+adonis2(y ~ df_rates$times_used, 
                             method = "euclidean")
 
 # regress y on Species, Treatment, colony --> significant 
@@ -272,27 +275,27 @@ adonis2(y ~ df_rates$Trial + df_rates$colony_id,
         method = "euclidean")
 
 # regress y on Species and season --> significant 
-adonis2(y_test ~ df_rates_test$Species + df_rates_test$season,
+adonis2(y ~ df_rates$Species + df_rates$season,
         method = "euclidean")
 
 # regress y on Treatment and season --> significant 
-adonis2(y_test ~ df_rates_test$Treatment + df_rates_test$season,
+adonis2(y ~ df_rates$Treatment + df_rates$season,
         method = "euclidean")
 
 # regress y on Trial and season --> significant 
-adonis2(y_test ~ df_rates_test$Trial + df_rates_test$season,
+adonis2(y ~ df_rates$Trial + df_rates$season,
         method = "euclidean")
 
 # regress y on Species and times used --> significant 
-adonis2(y_test ~ df_rates_test$Species + df_rates_test$times_used,
+adonis2(y ~ df_rates$Species + df_rates$times_used,
         method = "euclidean")
 
 # regress y on Treatment and times used --> significant 
-adonis2(y_test ~ df_rates_test$Treatment + df_rates_test$times_used,
+adonis2(y ~ df_rates$Treatment + df_rates$times_used,
         method = "euclidean")
 
 # regress y on Trial and times used --> significant 
-adonis2(y_test ~ df_rates_test$Trial + df_rates_test$times_used,
+adonis2(y ~ df_rates$Trial + df_rates$times_used,
         method = "euclidean")
 
 # add column with row names that will print out nicely
@@ -583,7 +586,7 @@ df_PermPairColony <- df_PermPairColony %>%
 set.seed(100)
 
 # colony model 
-perm_pair_season <- pairwise.adonis2(y_test ~ season, data = df_rates_test, method = "euclidean")
+perm_pair_season <- pairwise.adonis2(y ~ season, data = df_rates, method = "euclidean")
 
 # put results into dataframe 
 # list of comparisons
@@ -626,7 +629,7 @@ df_PermPairSeason <- df_PermPairSeason %>%
 set.seed(100)
 
 # colony model 
-perm_pair_times_used <- pairwise.adonis2(y_test ~ times_used, data = df_rates_test, method = "euclidean")
+perm_pair_times_used <- pairwise.adonis2(y ~ times_used, data = df_rates, method = "euclidean")
 
 # put results into dataframe 
 # list of comparisons
@@ -666,30 +669,50 @@ df_PermPairTimesUsed <- df_PermPairTimesUsed %>%
 ##### All Pairwise PERMANOVA Results 
 ```{r pairwise-permanova-results-all}
 # combine all pairwise permanova results into one data frame
-dfPairPermAll <- rbind(df_PermPairSpecies, df_PermPairTreatment, df_PermPairTrial, df_PermPairColony)
+dfPairPermAll <- rbind(df_PermPairSpecies, df_PermPairTreatment, df_PermPairTrial, df_PermPairColony, df_PermPairSeason, df_PermPairTimesUsed)
 
 # write excel file of results
-# write.xlsx(x = dfPairPermAll, file = "OutputData/StatisticsResults/MOStats_PERMANOVA_Pairwise_All.xlsx")
+#write.xlsx(x = dfPairPermAll, file = "OutputData/StatisticsResults/MOStats_PERMANOVA_Pairwise_All.xlsx")
 
 ```
 
 
 ## Tukey Tests
-For each of the 3 response variables, we are going to run Tukey's Honest Significant Difference (Tukey HSD) test on all 3 independent variables and their significant interactions from the single PERMANOVAs: Species, Trial, Treatment, Species:Treatment, and Species:Trial. 
+For each of the 3 response variables, we are going to run Tukey's Honest Significant Difference (Tukey HSD) test on all independent variables and their significant interactions from the pairwise PERMANOVAs
+
+: Species, Trial, Treatment, Species:Treatment, and Species:Trial. 
+
+NOTE: In the output data table, 'estimate' can be read as mean of 'group2' - mean of 'group1'
+
 
 ### Data Set-Up
+Set up data frames for tukey testing. 
 ```{r post-hoc-tukey-data-setup}
-# set up data frame for tukey testing 
-df_rates_long <- df_rates %>%
-  pivot_longer(cols = 5:7,
+# all trials 
+df_rates_long_all <- df_rates %>%
+  pivot_longer(cols = 9:11,
+               names_to = "dependent_variable_names",
+               values_to = "dependent_variable_values")
+
+# experimental trials
+df_rates_long_ex <- df_rates %>%
+  filter(Treatment != "Control") %>%
+  pivot_longer(cols = 9:11,
+               names_to = "dependent_variable_names",
+               values_to = "dependent_variable_values")
+
+# control trials
+df_rates_long_con <- df_rates %>%
+  filter(Treatment == "Control") %>%
+  pivot_longer(cols = 9:11,
                names_to = "dependent_variable_names",
                values_to = "dependent_variable_values")
 
 ```
 
-### Run Tukey Test
+### Treatment, Trial, Species
 ```{r tukey-test-treatment-species}
-tukey_treat_tri_spec <- df_rates_long %>%
+tukey_treat_tri_spec <- df_rates_long_all %>%
   group_by(dependent_variable_names) %>%
   tukey_hsd(dependent_variable_values ~ Treatment*Species*Trial) %>%
   select(-null.value) %>%
@@ -702,6 +725,59 @@ tukey_treat_tri_spec
 # write.xlsx(x = tukey_treat_tri_spec, file = "OutputData/StatisticsResults/MOStats_TukeyTestResults.xlsx")
 
 ```
+
+### Colony
+```{r tukey-colony}
+tukey_colony <- df_rates_long %>%
+  group_by(dependent_variable_names) %>%
+  tukey_hsd(dependent_variable_values ~ colony_id) %>%
+  select(-null.value) %>%
+  mutate(across(where(is.numeric), round, digits = 4)) 
+
+# view results
+tukey_colony
+
+```
+
+### Season
+```{r tukey-season}
+tukey_season <- df_rates_long %>%
+  group_by(dependent_variable_names) %>%
+  tukey_hsd(dependent_variable_values ~ season) %>%
+  select(-null.value) %>%
+  mutate(across(where(is.numeric), round, digits = 4)) 
+
+# view results
+tukey_season
+
+```
+
+### Times Used
+```{r tukey-times-used}
+tukey_times_used <- df_rates_long %>%
+  group_by(dependent_variable_names) %>%
+  tukey_hsd(dependent_variable_values ~ times_used) %>%
+  select(-null.value) %>%
+  mutate(across(where(is.numeric), round, digits = 4)) 
+
+# view results
+tukey_times_used
+
+```
+
+### Season and Times Used
+```{r tukey-season-times-used}
+tukey_season_times_used <- df_rates_long_all %>%
+  group_by(dependent_variable_names) %>%
+  tukey_hsd(dependent_variable_values ~ season*times_used*colony_id) %>%
+  select(-null.value) %>%
+  mutate(across(where(is.numeric), round, digits = 4)) 
+
+# view results
+tukey_season_times_used 
+
+```
+
 
 ### Degrees of Freedom
 #### Weight
@@ -718,25 +794,18 @@ The degrees of freedom for a Tukey HSD test are the df of the Residuals from the
 # pbc 3 = feb/march
 
 # rgb 
-df_rates %>%
-  filter(Treatment == "PBC") %>%
-  ggplot(aes(y = rgb_weekly, 
-             color = Trial)) +
-  geom_boxplot()
+df_rates_long_all$colony_id <- factor(df_rates_long_all$colony_id, levels = c("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"))
+df_rates_long_all$season <- factor(df_rates_long_all$season, levels = c("Summer", "Fall", "Winter"))
 
-# weight 
-df_rates %>%
-  filter(Treatment == "PBC") %>%
-  ggplot(aes(y = weight_g_weekly, 
-             color = Trial)) +
-  geom_boxplot()
+df_rates_long_all %>%
+  #filter(Trial %in% c("PBC 1", "PBC 2")) %>%
+  group_by(dependent_variable_names) %>%
+  ggplot(aes(y = dependent_variable_values, 
+             color = season)) + 
+  geom_boxplot() +
+  facet_wrap(~dependent_variable_names, nrow = 3, scales = "free")
 
-# surface area  
-df_rates %>%
-  filter(Treatment == "PBC") %>%
-  ggplot(aes(y = surface_area_cm3_weekly, 
-             color = Trial)) +
-  geom_boxplot()
+
 
 # dfMultManovaTest_long_rgb <- dfMultManovaTest %>%
 #   pivot_longer(cols = rgb_mean:rgb_mean,

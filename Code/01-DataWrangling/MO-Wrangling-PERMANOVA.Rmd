@@ -14,7 +14,7 @@ editor_options:
   `Coral Color_Weight Data.xlsx`: downloaded from google sheets file of same name on Box, contains raw data as weight, surface area, and rgb of each coral fragment before and after each trial
   
 **Output**: 
-  `CoralColorWeightData_Rates.csv`: coral weight, surface area, and rgb (color) data as weekly rate of change per trial; one data point per coral per trial indicating the total change in response variable per trial
+  `CoralColorWeightData_Rates.csv`: coral weight, surface area, and rgb (color) data as weekly rate of change per trial; one data point per coral per trial indicating the total change in response variable per trial; negative values in rgb_weekly indicate an increase in pigmentation (coral fragment became darker over time)
     
   `Weekly Weight Change by Trial.png`: histogram of weekly change in weight of each frag per trial 
   
