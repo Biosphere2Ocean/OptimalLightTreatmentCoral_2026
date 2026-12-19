@@ -10,15 +10,19 @@ editor_options:
     wrap: 72
 ---
 **Input**
-  `Mini Ocean Nutrient Data.xlsx`: colorimetry data for mini ocean for summer, fall, and spring
+  `Mini Ocean Nutrient Data.xlsx`: colorimetry data for mini ocean from 5/29/2024 - 3/17/2025 (full experiment time period)
+ 
+ `Raceway1NutrientData.csv`: colorimetry data for Raceway 1 (Control) from 5/29/2024 - 3/17/2025 (full experiment time period)
   
-  `Raceway2NutrientData.xlsx`: colorimetry data for all sites for summer, fall, and spring
+  `Raceway2NutrientData.xlsx`: colorimetry data for Raceway 2 (Acclimation) from 5/29/2024 - 3/17/2025 (full experiment time period)
   
-  `PRO DSS MO All - Sheet1.csv`: water quality data from YSI ProDSS instrument for mini ocean for summer, fall, and spring
+  `PRO DSS MO All - Sheet1.csv`: water quality data from YSI ProDSS instrument for mini ocean from 5/29/2024 - 3/17/2025 (full experiment time period)
   
-  `prodssbackup-250328-140416 All Sites.csv`: water quality data from YSI ProDSS instrument for all sites from September 2024 - March 2025. Used to get Raceway 2 (Control) parameters. 
+  `prodssbackup-250328-140416 All Sites.csv`: water quality data from YSI ProDSS instrument for all sites from September 2024 - March 2025. Used to get Raceway 1 (Control) and Raceway 2 (Acclimation) parameters. 
   
-  `Raceway2Parameters_2024-05-29_2025-09-30_RoundsForm.xlsx`: water quality data from Google Form of daily rounds for Raceway 2 (Control) to complete time gap with summer data. YSI ProDSS is used to obtain data, but fewer parameters are recorded: only temperature (F), salinity (PSU), and pH. 
+  `Raceway1Parameters_2024-05-29_2025-03-17_RoundsForm.xlsx`: water quality data from Google Form of daily rounds for Raceway 2 (Control) from 5/29/2024 - 3/17/2025 to complete time gap with summer data. YSI ProDSS is used to obtain data, but fewer parameters are recorded: only temperature (F), salinity (PSU), and pH. Data are read from the ProDSS meter and manually recorded every weekday except for holidays. 
+  
+  `Raceway2Parameters_2024-05-29_2025-09-30_RoundsForm.xlsx`: water quality data from Google Form of daily rounds for Raceway 2 (Acclimation) from 5/29/2024 to complete time gap with summer data. YSI ProDSS is used to obtain data, but fewer parameters are recorded: only temperature (F), salinity (PSU), and pH. Data are read from the ProDSS meter and manually recorded every weekday except for holidays.
   
   `DLI-All.xlsx`: daily light integral data made from PAR data recorded over summer, fall, and spring. File created in `Wrangling-PAR.Rmd`. 
 
@@ -44,19 +48,27 @@ options(dplyr.summarise.inform = FALSE)
 ```{r import-data}
 #### Nutrients #### 
 # mini ocean (colorimetry) 
-dfNutrients <- read_excel("InputData/Raw/WaterQuality/Nutrients/Mini Ocean Nutrient Data.xlsx") %>%
+dfNutrients_mo <- read_excel("InputData/Raw/WaterQuality/Nutrients/Mini Ocean Nutrient Data.xlsx") %>%
   select(-Initials, -Notes, -Location)
    
+# raceway 1 (colorimetry)
+dfNutrients_r1 <- read_excel("InputData/Raw/WaterQuality/Nutrients/B2ONutrientData.xlsx") %>%
+  #grab just raceway 2 obs
+  filter(Location == "Raceway 1") %>%
+  #get rid of location column to match other nutrients df
+  select(-Location)
+
 # raceway 2 (colorimetry)
-dfNutrients_r2 <- read_excel("InputData/Raw/WaterQuality/Nutrients/Raceway2NutrientData.xlsx") %>%
+dfNutrients_r2 <- read_excel("InputData/Raw/WaterQuality/Nutrients/B2ONutrientData.xlsx") %>%
   #grab just raceway 2 obs
   filter(Location == "Raceway 2") %>%
   #get rid of location column to match other nutrients df
   select(-Location)
  
 #### Water Quality #### 
-# YSI ProDSS data from Mini Ocean for 6/3/2024 - 3/17/2025
-dfYSI <- dfYSI <- read_csv("InputData/Raw/WaterQuality/ProDSS/PRO DSS MO All - Sheet1.csv") %>%
+# Mini Ocean for 6/3/2024 - 3/17/2025
+## Downloaded directly from YSI ProDSS
+dfYSI_mo <- dfYSI <- read_csv("InputData/Raw/WaterQuality/ProDSS/PRO DSS MO All - Sheet1.csv") %>%
   select(-`User ID`, -`Unit ID`)%>%
   mutate(Date = as.Date(Date, format = "%m/%d/%y"))%>%
   rename(`Temperature (ºF)` = "¬∞F",
@@ -68,9 +80,33 @@ dfYSI <- dfYSI <- read_csv("InputData/Raw/WaterQuality/ProDSS/PRO DSS MO All - S
          `Chlorophyll (RFU)` = "Chl RFU",
          `Phycoerythrin (RFU)` = "PE RFU")
 
-# Control Values: 
-# YSI ProDSS data from all site for Sept 2024 - March 2025 (to get Control from R2)
-dfYSI_allsites <- read_csv("InputData/Raw/WaterQuality/ProDSS/prodssbackup-250328-140416 All Sites.csv") %>%
+### Control Values ###
+## For Trials PBR 1, PBC 1, and PBR 2 (Fenn Summer REU), only have manually recorded data from YSI ProDSS for parameters temp, salinity, and pH because downloading port was broken by the time we needed to add the rest of the trials (Saunders Honors Thesis)
+
+# R1: 5/29/2024 - 3/17/2025
+dfYSI_r1_may_sept <- read_excel("InputData/Raw/WaterQuality/ProDSS/Raceway1Parameters_2024-05-29_2025-03-17_RoundsForm.xlsx", sheet = 2) %>%
+  separate_wider_delim(cols = Datetime, 
+                       delim = " ", 
+                       names = c("Date", "Time"))
+
+# R1: 9/20/2024 - 3/38/2025
+dfYSI_r1_sept_mar <- read_csv("InputData/Raw/WaterQuality/ProDSS/prodssbackup-250328-140416 All Sites.csv") %>%
+  mutate(Date = as.Date(Date, format = "%m/%d/%y"))%>%
+  # take out unit id, user id, dissolved oxygen, and conductivity columns
+  select(-c("Unit ID", "User ID", "DO %", "DO mg/L", "C-uS/cm")) %>%
+  # grab just Raceway 1 data
+  filter(Site == "R1") %>%
+  rename(`Temperature (ºF)` = "F",
+         `Salinity (PSU)` = "SAL-PSU",
+         `ORP (mV)` = "ORP mV",
+         `Chlorophyll (RFU)` = "Chl RFU",
+         `Phycoerythrin (RFU)` = "PE RFU")
+
+
+
+### Acclimation Values ###
+# YSI ProDSS data from all site for Sept 2024 - March 2025 (to get Acclimation from R2)
+dfYSI_r2_ <- read_csv("InputData/Raw/WaterQuality/ProDSS/prodssbackup-250328-140416 All Sites.csv") %>%
   mutate(Date = as.Date(Date, format = "%m/%d/%y"))%>%
   # take out unit id, user id, dissolved oxygen, and conductivity columns
   select(-c("Unit ID", "User ID", "DO %", "DO mg/L", "C-uS/cm")) %>%
@@ -82,7 +118,7 @@ dfYSI_allsites <- read_csv("InputData/Raw/WaterQuality/ProDSS/prodssbackup-25032
          `Chlorophyll (RFU)` = "Chl RFU",
          `Phycoerythrin (RFU)` = "PE RFU")
 
-# YSI ProDSS R2 Basic Parameters May 2024 - Sept 2024 (to get control. only have temp, salinity, and pH for Connor's trials because ProDSS downloading port was broken by the time we needed to add Connor's data to Savanna's honors thesis data)
+# YSI ProDSS R2 Basic Parameters May 2024 - Sept 2024 (to get acclimation data. only have temp, salinity, and pH for Connor's trials because ProDSS downloading port was broken by the time we needed to add Connor's data to Savanna's honors thesis data)
 dfYSI_basic <- read_excel("InputData/Raw/WaterQuality/ProDSS/Raceway2Parameters_2024-05-29_2025-09-30_RoundsForm.xlsx") %>%
   separate_wider_delim(cols = Datetime, 
                        delim = " ", 
@@ -284,6 +320,39 @@ dfAllEnvVar_long <- dfAllEnvVar %>%
                values_to = "variable_values")
 
 ```
+
+# Quality Control
+```{r quality-control}
+# test for normality 
+dfAllEnvVar_long %>%
+  group_by(variable_names) %>%
+  shapiro_test(variable_values) ## nothing is even close to being normally distributed
+
+dfAllEnvVar_long %>%
+  #group_by(variable_names) %>%
+  filter(variable_names == "Temperature (ºC)") %>%
+  filter(Trial == "PBC 3  Control") %>%
+  filter(variable_values > 15) %>%
+  ggplot(aes(x = Date,
+             y = variable_values)) +
+  geom_point() +
+  facet_wrap(~variable_names, scales = "free")
+
+# z_score <- (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE)
+# outliers_z <- x[abs(z) > 3]
+
+# separate into Experimental and Control 
+dfAllEnvVar_exp <- dfAllEnvVar %>%
+  filter(Treatment != "Control")
+
+dfAllEnvVar_con <- dfAllEnvVar %>%
+  filter(Treatment == "Control")
+
+
+
+```
+
+
 
 
 ```{r write-excel-files}
